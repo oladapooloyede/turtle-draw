@@ -1,15 +1,22 @@
 package org.sho;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.MediaType;
 import org.jboss.logging.Logger;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentSkipListMap;
@@ -18,6 +25,9 @@ import java.util.concurrent.ConcurrentSkipListMap;
 public class TurtleCommsResource {
 
     private static final Logger LOG = Logger.getLogger(TurtleCommsResource.class);
+
+    @Inject
+    ObjectMapper mapper;
 
     private final ConcurrentSkipListMap<Integer, TurtleInstruction> received = new ConcurrentSkipListMap<>();
 
@@ -37,6 +47,22 @@ public class TurtleCommsResource {
     public String render() {
         List<TurtleInstruction> ordered = new ArrayList<>(received.values());
         return TurtleRenderer.render(ordered);
+    }
+
+    @GET
+    @Path("/render-from-file")
+    @Produces(MediaType.TEXT_PLAIN)
+    public String renderFromFile() {
+        try (InputStream in = Thread.currentThread().getContextClassLoader().getResourceAsStream("data.json")) {
+            if (in == null) {
+                throw new WebApplicationException("data.json not found on classpath", 500);
+            }
+            List<TurtleInstruction> instructions = mapper.readValue(in, new TypeReference<List<TurtleInstruction>>() {});
+            instructions.sort(Comparator.comparingInt(i -> i.seq));
+            return TurtleRenderer.render(instructions);
+        } catch (IOException e) {
+            throw new WebApplicationException("Failed to read data.json: " + e.getMessage(), 500);
+        }
     }
 
     @GET
